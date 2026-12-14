@@ -1,0 +1,91 @@
+"""Where Geofabrik keeps the map of Vietnam, and how its change files are numbered.
+
+Geofabrik cuts Vietnam out of OpenStreetMap once a day and publishes two kinds of file:
+
+- Full copies, `vietnam-YYMMDD.osm.pbf`. It keeps the copy of 1 January of every year since 2014, the
+  copies of the first day of the last three months, and the copies of the last seven days.
+- Change files, one a day, numbered in order. File N holds every object that differs between copy N-1
+  and copy N, each in its full new form. They are kept for about four months.
+
+A full copy records in its header the number of the last change file it contains. That number is what
+ties the two kinds together: a copy with number N plus change files N+1, N+2 ... gives copy N+2.
+"""
+
+import os
+import urllib.request
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+import osmium
+
+from maphist.web import get
+
+BASE = "https://download.geofabrik.de/asia"
+CHANGES = f"{BASE}/vietnam/updates"
+USER_AGENT = "osm-history-pipeline/0.1"
+
+
+def snapshot_url(day: date) -> str:
+    return f"{BASE}/vietnam-{day:%y%m%d}.osm.pbf"
+
+
+def change_url(sequence: int, suffix: str = ".osc.gz") -> str:
+    """File 4999 is at 000/004/999: the number in three groups of three digits."""
+    digits = f"{sequence:09d}"
+    return f"{CHANGES}/{digits[0:3]}/{digits[3:6]}/{digits[6:9]}{suffix}"
+
+
+def parse_state(text: str) -> tuple[int, datetime]:
+    """Read a state.txt: the number of a change file and the time its data runs up to."""
+    fields = {}
+    for line in text.splitlines():
+        if "=" in line and not line.startswith("#"):
+            key, value = line.split("=", 1)
+            fields[key.strip()] = value.strip().replace("\\:", ":")
+    stamp = datetime.strptime(fields["timestamp"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    return int(fields["sequenceNumber"]), stamp
+
+
+def latest(fetch=get) -> tuple[int, datetime]:
+    """The newest change file Geofabrik has published."""
+    return parse_state(fetch(f"{CHANGES}/state.txt").decode())
+
+
+def snapshot_sequence(path: Path) -> tuple[int, datetime]:
+    """The number of the last change file a full copy contains, and the time its data runs up to."""
+    reader = osmium.io.Reader(str(path), osmium.osm.osm_entity_bits.NOTHING)
+    try:
+        header = reader.header()
+    finally:
+        reader.close()
+    sequence = header.get("osmosis_replication_sequence_number")
+    stamp = header.get("osmosis_replication_timestamp")
+    if not sequence or not stamp:
+        raise ValueError(f"{path.name} has no replication number in its header")
+    return int(sequence), datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+
+
+def download(url: str, path: Path, chunk: int = 1 << 20) -> Path:
+    """Save `url` to `path`, going on from where an earlier attempt stopped.
+
+    A full copy is over 300 MB and Geofabrik can be slow, so a broken download is kept as `.part` and
+    resumed with a Range request. The file only gets its real name once it is complete.
+    """
+    if path.exists():
+        return path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(path.name + ".part")
+    done = part.stat().st_size if part.exists() else 0
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    if done:
+        request.add_header("Range", f"bytes={done}-")
+    with urllib.request.urlopen(request, timeout=120) as response:
+        mode = "ab" if done and response.status == 206 else "wb"
+        expected = response.headers.get("Content-Length")
+        with open(part, mode) as out:
+            while block := response.read(chunk):
+                out.write(block)
+    if expected is not None and mode == "wb" and part.stat().st_size != int(expected):
+        raise RuntimeError(f"{url}: got {part.stat().st_size} bytes, expected {expected}")
+    os.replace(part, path)
+    return path
