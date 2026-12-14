@@ -1,0 +1,131 @@
+"""The dbt models against an invented map: one province, a road, a building, a shop, one day of changes."""
+
+import duckdb
+import pytest
+
+from maphist import build, changes, store
+from tests.maps import T1, T2, write_change, write_copy
+
+# Copy 10. The province is a square from 105.7 to 105.9 east and 20.9 to 21.1 north.
+COPY_10 = {
+    "nodes": [
+        (101, 1, T1, 105.70, 20.90, {}),
+        (102, 1, T1, 105.90, 20.90, {}),
+        (103, 1, T1, 105.90, 21.10, {}),
+        (104, 1, T1, 105.70, 21.10, {}),
+        (1, 1, T1, 105.80, 21.00, {}),
+        (2, 1, T1, 105.81, 21.00, {}),
+        (3, 1, T1, 105.82, 21.00, {}),
+        (4, 1, T1, 105.83, 21.01, {"shop": "bakery"}),
+        (6, 1, T1, 105.75, 20.95, {}),
+        (7, 1, T1, 105.76, 20.95, {}),
+        (8, 1, T1, 105.76, 20.96, {}),
+        (9, 1, T1, 105.75, 20.96, {}),
+    ],
+    "ways": [
+        (100, 1, T1, [101, 102, 103, 104, 101], {}),
+        (10, 1, T1, [1, 2, 3], {"highway": "residential"}),
+        (11, 1, T1, [6, 7, 8, 9, 6], {"building": "yes"}),
+    ],
+    "relations": [
+        (
+            200,
+            1,
+            T1,
+            [("w", 100, "outer")],
+            {
+                "type": "boundary",
+                "boundary": "administrative",
+                "admin_level": "4",
+                "ISO3166-2": "VN-HN",
+                "name": "Thành phố Hà Nội",
+            },
+        )
+    ],
+}
+
+# Change file 11: a corner of the building moves, the road gets a fourth node, a crossing is tagged on
+# the road, the bakery closes, and two cafés open, one of them across the border.
+CHANGE_11 = """<?xml version='1.0' encoding='UTF-8'?>
+<osmChange version="0.6" generator="test">
+  <modify>
+    <node id="6" version="2" timestamp="2026-02-01T00:00:00Z" lat="20.9505" lon="105.7505"/>
+    <node id="3" version="2" timestamp="2026-02-01T00:00:00Z" lat="21.0" lon="105.82">
+      <tag k="highway" v="crossing"/>
+    </node>
+  </modify>
+  <create>
+    <node id="5" version="1" timestamp="2026-02-01T00:00:00Z" lat="21.0" lon="105.84"/>
+    <node id="12" version="1" timestamp="2026-02-01T00:00:00Z" lat="21.05" lon="105.85">
+      <tag k="amenity" v="cafe"/>
+    </node>
+    <node id="13" version="1" timestamp="2026-02-01T00:00:00Z" lat="21.0" lon="106.5">
+      <tag k="amenity" v="cafe"/>
+    </node>
+  </create>
+  <modify>
+    <way id="10" version="2" timestamp="2026-02-01T00:00:00Z">
+      <nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="5"/>
+      <tag k="highway" v="residential"/>
+    </way>
+  </modify>
+  <delete>
+    <node id="4" version="1" timestamp="2026-01-01T00:00:00Z" lat="21.01" lon="105.83"/>
+  </delete>
+</osmChange>
+"""
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("transform")
+    path = folder / "history.duckdb"
+    con = store.connect(path)
+    store.start(con, write_copy(folder / "copy10.osm.pbf", 10, COPY_10))
+    store.apply(con, 11, T2, changes.read(write_change(folder / "11.osc.gz", CHANGE_11)), "11.osc.gz")
+    con.close()
+    build.build(path, "{provinces: 1}")
+    con = duckdb.connect(str(path), read_only=True)
+    yield con
+    con.close()
+
+
+def test_the_province_is_drawn_from_its_boundary_relation(built):
+    code, name, area = built.execute(
+        "load spatial; select code, name, st_area(geom) from province"
+    ).fetchone()
+    assert (code, name) == ("VN-HN", "Hà Nội")
+    assert area == pytest.approx(0.2 * 0.2)
+
+
+def test_every_change_is_placed_and_sorted(built):
+    rows = built.execute("""
+        select kind, id, what, feature, province_code, tags_changed, shape_changed, moved_nodes
+        from fct_change order by kind, id
+    """).fetchall()
+    assert rows == [
+        ("node", 3, "changed", "other", "VN-HN", True, False, None),
+        ("node", 4, "removed", "place", "VN-HN", False, False, None),
+        ("node", 5, "added", "shape", "VN-HN", False, False, None),
+        ("node", 6, "changed", "shape", "VN-HN", False, True, None),
+        ("node", 12, "added", "place", "VN-HN", False, False, None),
+        ("node", 13, "added", "place", "outside", False, False, None),
+        # The building has no new version, but its corner moved.
+        ("way", 10, "changed", "road", "VN-HN", False, True, None),
+        ("way", 11, "reshaped", "building", "VN-HN", False, True, 1),
+    ]
+
+
+def test_the_daily_counts_leave_out_shapes(built):
+    rows = built.execute("""
+        select day::varchar, province, feature, what, objects from mart_change_day
+        order by province nulls last, feature, what
+    """).fetchall()
+    assert rows == [
+        ("2026-02-01", "Hà Nội", "building", "reshaped", 1),
+        ("2026-02-01", "Hà Nội", "other", "changed", 1),
+        ("2026-02-01", "Hà Nội", "place", "added", 1),
+        ("2026-02-01", "Hà Nội", "place", "removed", 1),
+        ("2026-02-01", "Hà Nội", "road", "changed", 1),
+        ("2026-02-01", None, "place", "added", 1),
+    ]

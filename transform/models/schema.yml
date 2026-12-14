@@ -33,3 +33,22 @@ models:
     data_tests:
       - unique_rows: {arguments: {columns: [sequence, id]}}
 
+  - name: fct_change
+    description: Every change to the map, placed in a province and sorted by kind of feature.
+    data_tests:
+      - unique_rows: {arguments: {columns: [sequence, kind, id, what]}}
+    columns:
+      - name: what
+        data_tests:
+          - accepted_values: {arguments: {values: [added, changed, removed, reshaped]}}
+      - name: feature
+        data_tests:
+          - accepted_values: {arguments: {values: [place, building, road, land_water, shape, other]}}
+      - name: province_code
+        data_tests:
+          - relationships:
+              arguments: {to: ref('province'), field: code}
+              config: {where: "province_code <> 'outside'"}
+
+  - name: mart_change_day
+    description: Objects changed per day, province, kind of feature and kind of change.
