@@ -18,3 +18,18 @@ models:
         data_tests:
           - not_null
           - relationships: {arguments: {to: ref('province'), field: code}}
+
+  - name: int_version_change
+    description: Each version that came into the copy and each object that left it, after the start.
+    data_tests:
+      - unique_rows: {arguments: {columns: [sequence, kind, id]}}
+    columns:
+      - name: what
+        data_tests:
+          - accepted_values: {arguments: {values: [added, changed, removed]}}
+
+  - name: int_reshaped_way
+    description: Ways redrawn by a node that moved, without a new version of their own.
+    data_tests:
+      - unique_rows: {arguments: {columns: [sequence, id]}}
+
