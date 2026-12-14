@@ -3,6 +3,7 @@
     python -m maphist start 2026-10-01   start the history from Geofabrik's full copy of that day
     python -m maphist update             put in every change file published since, in order
     python -m maphist check 2026-11-01   compare the history with the full copy of that day
+    python -m maphist build              build the dbt models on the history and run their tests
 
 Change files are kept under data/raw/changes once read, because Geofabrik drops them after about four
 months, and with them the history can be built again from its first full copy.
@@ -15,7 +16,7 @@ import time
 from datetime import date, datetime
 from pathlib import Path
 
-from maphist import changes, geofabrik, store
+from maphist import build, changes, geofabrik, store
 from maphist.web import StatusError, get
 
 DATA = Path(os.environ.get("MAPHIST_DATA", "data"))
@@ -112,11 +113,14 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("start").add_argument("day", type=date.fromisoformat)
     commands.add_parser("update").add_argument("--until", type=int)
     commands.add_parser("check").add_argument("day", type=date.fromisoformat)
+    commands.add_parser("build")
     args = parser.parse_args(argv)
     if args.command == "start":
         start(args.day)
     elif args.command == "update":
         update(args.until)
+    elif args.command == "build":
+        build.build(HISTORY)
     else:
         return check(args.day)
     return 0

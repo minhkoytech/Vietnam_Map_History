@@ -1,0 +1,12 @@
+version: 2
+
+sources:
+  - name: history
+    description: Written by `python -m maphist start` and `update`, one row per version of each object.
+    schema: main
+    tables:
+      - name: node
+      - name: way
+      - name: relation
+      - name: applied
+        description: Every file that went into the history, the full copy first.

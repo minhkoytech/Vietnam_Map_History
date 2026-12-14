@@ -1,0 +1,15 @@
+name: map_history
+version: "1.0.0"
+profile: map_history
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+
+vars:
+  grid_degrees: 0.1   # provinces are cut into pieces this size, so a point is tested against a small shape
+  provinces: 34       # Vietnam since 1 July 2025; the tests use a smaller invented map
+
+models:
+  map_history:
+    +materialized: table

@@ -3,5 +3,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 data/
+transform/.user.yml
 *.egg-info/
 build/

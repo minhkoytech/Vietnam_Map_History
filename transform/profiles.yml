@@ -1,0 +1,10 @@
+map_history:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('MAPHIST_HISTORY') }}"
+      threads: 4
+      extensions: [spatial]
+      settings:
+        geometry_always_xy: true
