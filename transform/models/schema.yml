@@ -1,0 +1,20 @@
+version: 2
+
+models:
+  - name: province
+    description: The 34 provinces, drawn from the map's own boundary relations.
+    columns:
+      - name: code
+        data_tests: [unique, not_null]
+      - name: geom
+        data_tests:
+          - not_null
+          - expression_is_true: {arguments: {expression: "st_isvalid(geom) and not st_isempty(geom)"}}
+
+  - name: province_piece
+    description: The provinces cut into small pieces along a grid, so points can be placed fast.
+    columns:
+      - name: code
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('province'), field: code}}
