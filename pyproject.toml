@@ -1,0 +1,26 @@
+[project]
+name = "vietnam-map-history"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["duckdb==2.0.1", "osmium==4.4.0", "pyarrow==26.0.1"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["maphist"]
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff==0.17.7"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
