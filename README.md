@@ -61,6 +61,44 @@ role as null, while the change files give an empty string, so every relation edi
 looked different. Both are now kept as an empty string, and the tests edit a relation so that this
 cannot come back unseen.
 
+## What changed where
+
+dbt turns the history into one row per change (`fct_change`) and daily counts (`mart_change_day`). From
+2 October to 13 December 2026, leaving out objects with no tags:
+
+| | Added | Changed | Removed | Reshaped |
+|---|---|---|---|---|
+| Roads | 43,273 | 86,737 | 10,582 | 25,361 |
+| Land and water | 44,074 | 9,495 | 5,384 | 957 |
+| Buildings | 14,502 | 3,231 | 3,075 | 2,623 |
+| Places (shops, schools, clinics...) | 6,562 | 4,261 | 1,294 | 444 |
+| Other (barriers, boundaries, routes...) | 32,861 | 29,617 | 8,997 | 1,835 |
+
+A typical day has about 3,900 such changes, between 1,565 and 17,805. Hanoi has a quarter of them,
+Ho Chi Minh City 16% and Phú Thọ 10%; Điện Biên had 298 in ten weeks and Lai Châu 353.
+
+**Reshaped** is a way that changed shape without a new version of its own. A way stores only the ids of
+its nodes, so moving a node redraws every way that passes through it, while the change file lists only
+the node. 25,361 roads changed shape this way: 15% of all road changes, invisible if only ways are read.
+
+**Where** comes from the map itself. Its 34 province boundaries (admin level 4, ISO codes `VN-..`) are
+closed into polygons from their outline ways, in a second. They reach out to sea, so a pier or an island
+counts for its province; a change across the border is `outside`, and a relation, which has no single
+place, has no province. Testing 1.5 million points against whole outlines of up to 24,000 corners took
+229 seconds, so the provinces are cut into 5,634 pieces along a 0.1 degree grid, and the test takes 2.
+6,716 of the changed nodes sit exactly on a grid line such as 105.8000000 east, and fell between two
+pieces until a point on an edge was allowed into either.
+
+**22 to 24 November** were the busiest days in the change files: 105,000 to 173,000 objects came in
+and 109,000 to 152,000 went out each day, 96% of them nodes with no tags, in Phú Thọ, Tuyên Quang and
+Thái Nguyên. Someone redrew the land cover: 7,589 woods, 7,036 fields and 4,192 residential areas came
+in, 12,876 of the new areas in Phú Thọ, and 1,897 old forest areas went out. Of the 389,000 nodes that
+went out, 72% had last been edited earlier in 2026.
+
+The checks dbt runs include one that matches, for every change file, the versions that came in and the
+objects that went out against the counts the file itself gives, and one that the 5,634 pieces add up to
+the area of their 34 provinces.
+
 ## How fast it is
 
 | Step | Time on a laptop | Notes |
@@ -68,6 +106,7 @@ cannot come back unseen.
 | Start from a full copy | 63 s | 51 million objects; was 12.6 minutes while osmium read versions in Python |
 | One change file | 3 s (median), 20 s at most | 1.9 to 20.5 s over 73 files |
 | Compare with a full copy | 68 s | Reads the copy again and joins 51 million objects |
+| Build the dbt models and run their tests | 49 s | Cutting the provinces into pieces takes 13 of them |
 
 DuckDB's OSM reader is fast but leaves out the version and the edit time. Reading those two object by
 object in Python ran at about 90,000 objects a second, so osmium's C++ code now writes the copy out as
@@ -84,6 +123,7 @@ python -m venv .venv
 .venv/Scripts/python -m maphist start 2026-10-01
 .venv/Scripts/python -m maphist update
 .venv/Scripts/python -m maphist check 2026-12-01
+.venv/Scripts/python -m maphist build
 .venv/Scripts/python -m pytest
 ```
 
