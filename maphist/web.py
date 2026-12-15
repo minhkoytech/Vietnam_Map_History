@@ -5,6 +5,7 @@ import urllib.error
 import urllib.request
 
 RETRY_STATUS = {429, 500, 502, 503, 504}
+USER_AGENT = "osm-history-pipeline/0.1"
 
 
 class StatusError(RuntimeError):
@@ -18,11 +19,12 @@ class StatusError(RuntimeError):
 def get(url: str, attempts: int = 6, wait: float = 2.0) -> bytes:
     """Return the body of `url`. Retry what may pass on its own, fail at once on the rest.
 
-    The waits add up to 62 seconds, because Open-Meteo counts its calls per minute.
+    The waits add up to 62 seconds.
     """
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     for attempt in range(1, attempts + 1):
         try:
-            with urllib.request.urlopen(url, timeout=60) as response:
+            with urllib.request.urlopen(request, timeout=60) as response:
                 return response.read()
         except urllib.error.HTTPError as error:
             if error.code not in RETRY_STATUS or attempt == attempts:

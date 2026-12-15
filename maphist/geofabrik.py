@@ -3,7 +3,8 @@
 Geofabrik cuts Vietnam out of OpenStreetMap once a day and publishes two kinds of file:
 
 - Full copies, `vietnam-YYMMDD.osm.pbf`. It keeps the copy of 1 January of every year since 2014, the
-  copies of the first day of the last three months, and the copies of the last seven days.
+  copies of the first day of the last three months, and the copies of the last seven days, and lists
+  them on the page of Vietnam.
 - Change files, one a day, numbered in order. File N holds every object that differs between copy N-1
   and copy N, each in its full new form. They are kept for about four months.
 
@@ -12,21 +13,40 @@ ties the two kinds together: a copy with number N plus change files N+1, N+2 ...
 """
 
 import os
+import re
 import urllib.request
 from datetime import UTC, date, datetime
 from pathlib import Path
 
 import osmium
 
-from maphist.web import get
+from maphist.web import USER_AGENT, get
 
 BASE = "https://download.geofabrik.de/asia"
+COPIES = f"{BASE}/vietnam/"
 CHANGES = f"{BASE}/vietnam/updates"
-USER_AGENT = "osm-history-pipeline/0.1"
 
 
 def snapshot_url(day: date) -> str:
-    return f"{BASE}/vietnam-{day:%y%m%d}.osm.pbf"
+    return f"{COPIES}vietnam-{day:%y%m%d}.osm.pbf"
+
+
+def copies(fetch=get) -> list[date]:
+    """The days of the full copies Geofabrik has now, oldest first."""
+    page = fetch(COPIES).decode()
+    return sorted(
+        {datetime.strptime(d, "%y%m%d").date() for d in re.findall(r"vietnam-(\d{6})\.osm\.pbf", page)}
+    )
+
+
+def sequence_of(day: date, newest: tuple[int, datetime]) -> int:
+    """The last change file in the copy of `day`, counted back from the newest one: there is one a day.
+
+    Only a guess until the copy is downloaded and its header read, but it has been right for every copy
+    of the last four months, which are the only ones that still have their change files.
+    """
+    number, until = newest
+    return number - (until.date() - day).days
 
 
 def change_url(sequence: int, suffix: str = ".osc.gz") -> str:
