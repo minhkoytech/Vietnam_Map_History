@@ -1,4 +1,7 @@
-"""Run dbt in its own process: inside this one it would keep the history file locked."""
+"""Run dbt in its own process: inside this one it would keep the history file locked.
+
+dbt reads the history and writes its models into models.duckdb next to it.
+"""
 
 import os
 import subprocess
@@ -6,6 +9,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def models_of(history: Path) -> Path:
+    return history.parent / "models.duckdb"
 
 
 def build(history: Path, variables: str | None = None) -> None:
@@ -17,6 +24,7 @@ def build(history: Path, variables: str | None = None) -> None:
     dbt = Path(sys.executable).with_name("dbt")
     settings = {
         "MAPHIST_HISTORY": history.resolve().as_posix(),
+        "MAPHIST_MODELS": models_of(history.resolve()).as_posix(),
         "DBT_TARGET_PATH": (history.resolve().parent / "dbt").as_posix(),
         "DBT_LOG_PATH": (history.resolve().parent / "dbt" / "logs").as_posix(),
     }

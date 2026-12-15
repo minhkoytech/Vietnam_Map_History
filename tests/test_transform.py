@@ -85,24 +85,31 @@ def built(tmp_path_factory):
     store.apply(con, 11, T2, changes.read(write_change(folder / "11.osc.gz", CHANGE_11)), "11.osc.gz")
     con.close()
     build.build(path, "{provinces: 1}")
-    con = duckdb.connect(str(path), read_only=True)
-    yield con
-    con.close()
+    return path
+
+
+def query(history, sql: str) -> list[tuple]:
+    con = duckdb.connect(str(build.models_of(history)), read_only=True)
+    try:
+        return con.execute(sql).fetchall()
+    finally:
+        con.close()
 
 
 def test_the_province_is_drawn_from_its_boundary_relation(built):
-    code, name, area = built.execute(
-        "load spatial; select code, name, st_area(geom) from province"
-    ).fetchone()
+    [(code, name, area)] = query(built, "load spatial; select code, name, st_area(geom) from province")
     assert (code, name) == ("VN-HN", "Hà Nội")
     assert area == pytest.approx(0.2 * 0.2)
 
 
 def test_every_change_is_placed_and_sorted(built):
-    rows = built.execute("""
+    rows = query(
+        built,
+        """
         select kind, id, what, feature, province_code, tags_changed, shape_changed, moved_nodes
         from fct_change order by kind, id
-    """).fetchall()
+        """,
+    )
     assert rows == [
         ("node", 3, "changed", "other", "VN-HN", True, False, None),
         ("node", 4, "removed", "place", "VN-HN", False, False, None),
@@ -117,10 +124,13 @@ def test_every_change_is_placed_and_sorted(built):
 
 
 def test_the_daily_counts_leave_out_shapes(built):
-    rows = built.execute("""
+    rows = query(
+        built,
+        """
         select day::varchar, province, feature, what, objects from mart_change_day
         order by province nulls last, feature, what
-    """).fetchall()
+        """,
+    )
     assert rows == [
         ("2026-02-01", "Hà Nội", "building", "reshaped", 1),
         ("2026-02-01", "Hà Nội", "other", "changed", 1),

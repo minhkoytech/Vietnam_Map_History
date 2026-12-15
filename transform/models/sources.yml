@@ -3,6 +3,7 @@ version: 2
 sources:
   - name: history
     description: Written by `python -m maphist start` and `update`, one row per version of each object.
+    database: history
     schema: main
     tables:
       - name: node

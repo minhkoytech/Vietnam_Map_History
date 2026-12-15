@@ -3,7 +3,13 @@ map_history:
   outputs:
     local:
       type: duckdb
-      path: "{{ env_var('MAPHIST_HISTORY') }}"
+      # The models go into a file of their own and are built again on every run. The history is only
+      # read, so the daily job keeps it in GitHub's cache without the tables made from it.
+      path: "{{ env_var('MAPHIST_MODELS') }}"
+      attach:
+        - path: "{{ env_var('MAPHIST_HISTORY') }}"
+          alias: history
+          read_only: true
       threads: 4
       extensions: [spatial]
       settings:
