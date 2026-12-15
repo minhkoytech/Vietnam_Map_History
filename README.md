@@ -2,7 +2,9 @@
 
 A history of the map of Vietnam in [OpenStreetMap](https://www.openstreetmap.org): every version of every
 road, building and place, built from one full copy and the daily change files after it, and checked
-against Geofabrik's own full copies.
+against Geofabrik's own full copies. It updates itself every day, and a page in Vietnamese shows what
+changed where:
+[minhkoytech.github.io/Vietnam_Map_History](https://minhkoytech.github.io/Vietnam_Map_History/).
 
 ## The data
 
@@ -89,6 +91,10 @@ place, has no province. Testing 1.5 million points against whole outlines of up 
 6,716 of the changed nodes sit exactly on a grid line such as 105.8000000 east, and fell between two
 pieces until a point on an edge was allowed into either.
 
+**21 November** had the most changes with tags: 4,289 road surface areas in Hanoi, drawn as
+multipolygon relations, were redrawn as plain closed ways. The relations went out and their tags moved to
+the ways, which is why Vietnam had 31,278 relations on 1 November and 27,520 on 1 December.
+
 **22 to 24 November** were the busiest days in the change files: 105,000 to 173,000 objects came in
 and 109,000 to 152,000 went out each day, 96% of them nodes with no tags, in Phú Thọ, Tuyên Quang and
 Thái Nguyên. Someone redrew the land cover: 7,589 woods, 7,036 fields and 4,192 residential areas came
@@ -99,6 +105,37 @@ The checks dbt runs include one that matches, for every change file, the version
 objects that went out against the counts the file itself gives, and one that the 5,634 pieces add up to
 the area of their 34 provinces.
 
+## Every day
+
+The workflow `daily` runs `python -m maphist daily` twice a day on GitHub Actions:
+
+1. Put in the change files published since the last run.
+2. Once a week, compare the history with Geofabrik's newest full copy, as above. The result is on the
+   page, and a difference turns the run red.
+3. Build the dbt models and run their tests.
+4. Write the page's numbers, only if every test passed. Otherwise the last correct page stays online.
+
+The run keeps three things, each where it fits:
+
+| What | Where | If it is lost |
+|---|---|---|
+| The history, 860 MB | GitHub's cache, the two newest copies | The next run starts again from a full copy |
+| The change files read so far | The `data` branch, as a single commit | Geofabrik has the last four months |
+| The counts already published, and the checks | The `data` branch | Nothing can bring them back |
+
+The cache is the only place that holds a file this size for free, but GitHub may empty it. So the history
+is treated as something that can be rebuilt: with no history, or one that has fallen so far behind that
+Geofabrik no longer has the change files it needs, the run starts from the oldest full copy whose next
+change file is still at hand, on the `data` branch or on Geofabrik. A copy of 1 January is kept for
+good, so once the change files from then on are kept, the history can always be built again from it.
+
+A history started again no longer holds the days before its start, so the page's counts are kept apart,
+in `published/change_day.csv`. Each run replaces the counts of the change files its history covers and
+keeps the older ones as they were.
+
+dbt writes its tables into `models.duckdb`, not into the history: they are made again on every run, and
+the cache only has to keep the history itself.
+
 ## How fast it is
 
 | Step | Time on a laptop | Notes |
@@ -106,14 +143,16 @@ the area of their 34 provinces.
 | Start from a full copy | 63 s | 51 million objects; was 12.6 minutes while osmium read versions in Python |
 | One change file | 3 s (median), 20 s at most | 1.9 to 20.5 s over 73 files |
 | Compare with a full copy | 68 s | Reads the copy again and joins 51 million objects |
-| Build the dbt models and run their tests | 49 s | Cutting the provinces into pieces takes 13 of them |
+| Build the dbt models and run their tests | 40 s | Cutting the provinces into pieces takes about 6 of them |
+| A daily run with one new change file | 45 s | On 15 December 2026, with no check due |
+| The weekly check, with the download | 128 s | The copy is deleted afterwards |
 
 DuckDB's OSM reader is fast but leaves out the version and the edit time. Reading those two object by
 object in Python ran at about 90,000 objects a second, so osmium's C++ code now writes the copy out as
 text (12 s, 4 GB, deleted afterwards) and DuckDB reads the first four fields of each line (8 s).
 
-The history file is 880 MB for 47.8 million node versions, 5.0 million way versions and 45,399 relation
-versions.
+At change file 4999 the history file was 880 MB, for 47.8 million node versions, 5.0 million way
+versions and 45,399 relation versions.
 
 ## Run it
 
@@ -124,10 +163,16 @@ python -m venv .venv
 .venv/Scripts/python -m maphist update
 .venv/Scripts/python -m maphist check 2026-12-01
 .venv/Scripts/python -m maphist build
+.venv/Scripts/python -m maphist export     # writes site/data.json; open site/ with any web server
 .venv/Scripts/python -m pytest
+
+.venv/Scripts/python -m maphist daily      # all of it, as the daily job runs it
 ```
 
 ## Licence
 
 Code: MIT. Map data © OpenStreetMap contributors, available under the
-[Open Database License](https://www.openstreetmap.org/copyright), through Geofabrik.
+[Open Database License](https://www.openstreetmap.org/copyright), through Geofabrik. The province outlines
+drawn on the page are from [geoBoundaries](https://www.geoboundaries.org), CC BY 4.0: the 63 old provinces
+merged into the 34 of today and simplified, with Hoàng Sa and Trường Sa drawn as points. Geofabrik's
+extract of Vietnam does not include Hoàng Sa, so the page has no numbers there.
