@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bản đồ Việt Nam đang được vẽ thêm ở đâu?</title>
+<meta name="description" content="Mỗi thay đổi trên bản đồ OpenStreetMap của Việt Nam, theo 34 tỉnh thành và theo loại: đường, nhà, địa điểm, đất và nước. Cập nhật mỗi ngày.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Bản đồ Việt Nam đang được vẽ thêm ở đâu?</h1>
+    <p class="lede">Mỗi ngày, người dùng OpenStreetMap thêm, sửa và xóa hàng nghìn con đường, ngôi nhà, địa điểm ở Việt Nam. Trang này đếm từng thay đổi trong file thay đổi hằng ngày của Geofabrik, theo 34 tỉnh thành và theo loại.</p>
+    <p id="period" class="note"></p>
+    <p class="warning" id="stale" hidden></p>
+  </header>
+
+  <section id="map">
+    <h2 id="map-title">Thay đổi theo tỉnh</h2>
+    <p>Màu là số đối tượng thay đổi trong tỉnh, gồm cả vùng biển của tỉnh. Chạm vào một tỉnh để xem chi tiết.</p>
+    <div class="controls">
+      <div id="map-periods" class="choices" role="group" aria-label="Khoảng thời gian"></div>
+      <div id="map-features" class="choices" role="group" aria-label="Loại"></div>
+    </div>
+    <div class="map">
+      <figure id="map-chart"></figure>
+      <div>
+        <p id="rank-title" class="note"></p>
+        <div id="rank" class="rank"></div>
+        <p class="note" id="map-note"></p>
+      </div>
+    </div>
+    <div id="map-table"></div>
+  </section>
+
+  <section>
+    <h2 id="day-title">Mỗi ngày</h2>
+    <p id="day-text"></p>
+    <p><label for="day-place">Xem</label> <select id="day-place"></select></p>
+    <figure id="day-chart"></figure>
+    <ul id="busy" class="days"></ul>
+    <p class="note">Ngày 21/11/2026, 4.289 mặt đường ở Hà Nội vốn được vẽ bằng quan hệ được vẽ lại thành những đường khép kín: quan hệ bị xóa, thẻ của nó chuyển sang đường. Vì vậy số quan hệ của cả nước giảm từ 31.278 ngày 1/11 xuống 27.520 ngày 1/12.</p>
+    <p class="note">Ngày 22 đến 24/11/2026 là đợt vẽ lại lớp phủ đất ở Phú Thọ, Tuyên Quang và Thái Nguyên: 7.589 vùng cây, 7.036 vùng ruộng và 4.192 khu dân cư được vẽ mới, 1.897 vùng rừng cũ bị xóa. Kèm theo đó, 389.000 điểm không có thẻ bị xóa và 402.000 điểm mới được vẽ; 72% số điểm bị xóa có lần sửa cuối trong năm 2026. Điểm không có thẻ không được đếm ở đây.</p>
+  </section>
+
+  <section>
+    <h2 id="reshape-title">Đường đổi hình mà không ai sửa đường</h2>
+    <p>Một con đường trong OpenStreetMap không lưu hình của nó, chỉ lưu danh sách các điểm nó đi qua. Khi ai đó kéo một điểm sang chỗ khác, con đường đổi hình theo, nhưng file thay đổi chỉ ghi lại điểm đó. Trang này tìm lại những con đường như vậy.</p>
+    <div id="reshape" class="tiles"></div>
+    <p id="reshape-text"></p>
+  </section>
+
+  <section>
+    <h2 id="check-title">Số liệu có đúng không?</h2>
+    <p>Lịch sử bản đồ được dựng từ một bản đầy đủ cộng với từng file thay đổi, theo đúng thứ tự. Mỗi tuần, nó được so với bản đầy đủ mới nhất của Geofabrik, từng điểm, từng đường, từng quan hệ, cả phiên bản lẫn nội dung.</p>
+    <p id="check-text"></p>
+    <div id="check-table"></div>
+  </section>
+
+  <footer>
+    <h2>Nguồn và cách làm</h2>
+    <ul>
+      <li>Dữ liệu bản đồ: © những người đóng góp <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, giấy phép ODbL, qua bản trích Việt Nam của <a href="https://download.geofabrik.de/asia/vietnam.html">Geofabrik</a>. Bản trích này không gồm quần đảo Hoàng Sa, nên trang không có số ở đó.</li>
+      <li>Mỗi ngày là một file thay đổi của Geofabrik, tính đến khoảng 4 giờ sáng hôm sau theo giờ Việt Nam. Một đối tượng sửa nhiều lần trong ngày được đếm một lần.</li>
+      <li>Tỉnh của một thay đổi lấy từ chính ranh giới 34 tỉnh trong OpenStreetMap; một con đường thuộc tỉnh chứa điểm giữa của nó. Quan hệ (tuyến xe buýt, ranh giới...) không gắn với một chỗ nên không thuộc tỉnh nào. Điểm không có thẻ, chỉ để tạo hình cho đường, không được đếm.</li>
+      <li>Đường viền tỉnh trên bản đồ: <a href="https://www.geoboundaries.org">geoBoundaries</a>, CC BY 4.0, 63 tỉnh cũ gộp thành 34 và làm gọn; Hoàng Sa và Trường Sa vẽ thành điểm.</li>
+      <li>Mã nguồn, cách kiểm tra và giới hạn của số liệu: <a href="https://github.com/minhkoytech/Vietnam_Map_History">github.com/minhkoytech/Vietnam_Map_History</a>.</li>
+    </ul>
+  </footer>
+</main>
+<div id="tip" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

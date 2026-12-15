@@ -6,3 +6,4 @@ data/
 transform/.user.yml
 *.egg-info/
 build/
+site/data.json
