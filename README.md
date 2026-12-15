@@ -105,6 +105,24 @@ The checks dbt runs include one that matches, for every change file, the version
 objects that went out against the counts the file itself gives, and one that the 5,634 pieces add up to
 the area of their 34 provinces.
 
+## How the map grew
+
+Geofabrik keeps a full copy of 1 January for every year since 2014, from 18 MB in 2014 to 303 MB in
+2026. `python -m maphist years` counts each one with the dbt model `copy_count`: the objects of each kind
+in each province, placed the same way as the changes, and the length of the roads. DuckDB reads a copy
+straight from its file; the copy of 1 December 2026, with 47 million nodes, takes 32 seconds.
+
+A copy never changes once it is published, so each one is counted once and its counts are kept in
+`published/years.csv` on the `data` branch. Counting a copy again replaces its rows, so a count that
+broke off is simply done again. The daily job counts every copy of 1 January that is not counted yet,
+and so the copy of each new year on 2 January.
+
+Each count runs two checks of its own: every object with tags in the copy is counted exactly once, and
+roads have a length and nothing else does. A road's length is the sum of the great-circle distances
+between its nodes, added up in whole centimetres so that the totals do not depend on the order the rows
+are added in. On 20,000 roads it came out 0.17% longer than DuckDB's `ST_Length_Spheroid`, which follows
+the Earth's flattened shape. The provinces are those of today, for every year.
+
 ## Every day
 
 The workflow `daily` runs `python -m maphist daily` twice a day on GitHub Actions:
@@ -113,7 +131,9 @@ The workflow `daily` runs `python -m maphist daily` twice a day on GitHub Action
 2. Once a week, compare the history with Geofabrik's newest full copy, as above. The result is on the
    page, and a difference turns the run red.
 3. Build the dbt models and run their tests.
-4. Write the page's numbers, only if every test passed. Otherwise the last correct page stays online.
+4. Count the full copies of 1 January not counted yet. No new copy is started after 15 minutes, so a
+   new job spreads the 13 copies over its first runs.
+5. Write the page's numbers, only if every test passed. Otherwise the last correct page stays online.
 
 The run keeps three things, each where it fits:
 
@@ -121,7 +141,7 @@ The run keeps three things, each where it fits:
 |---|---|---|
 | The history, 860 MB | GitHub's cache, the two newest copies | The next run starts again from a full copy |
 | The change files read so far | The `data` branch, as a single commit | Geofabrik has the last four months |
-| The counts already published, and the checks | The `data` branch | Nothing can bring them back |
+| The counts already published, the checks and the counts of each 1 January | The `data` branch | Nothing can bring the daily counts back; Geofabrik still has the copies of 1 January |
 
 The cache is the only place that holds a file this size for free, but GitHub may empty it. So the history
 is treated as something that can be rebuilt: with no history, or one that has fallen so far behind that
@@ -146,6 +166,7 @@ the cache only has to keep the history itself.
 | Build the dbt models and run their tests | 40 s | Cutting the provinces into pieces takes about 6 of them |
 | A daily run with one new change file | 45 s | On 15 December 2026, with no check due |
 | The weekly check, with the download | 128 s | The copy is deleted afterwards |
+| Count a full copy of 1 January | 8 s (2014) to 41 s (December 2026) | With its checks, once downloaded; 18 to 335 MB |
 
 DuckDB's OSM reader is fast but leaves out the version and the edit time. Reading those two object by
 object in Python ran at about 90,000 objects a second, so osmium's C++ code now writes the copy out as
@@ -163,6 +184,7 @@ python -m venv .venv
 .venv/Scripts/python -m maphist update
 .venv/Scripts/python -m maphist check 2026-12-01
 .venv/Scripts/python -m maphist build
+.venv/Scripts/python -m maphist years      # after build; downloads 1.8 GB the first time
 .venv/Scripts/python -m maphist export     # writes site/data.json; open site/ with any web server
 .venv/Scripts/python -m pytest
 
