@@ -233,3 +233,13 @@ def test_a_full_copy_is_counted_by_province_and_kind(built, tmp_path, monkeypatc
         ("VN-HN", "road", 1, 2076),
         (None, "other", 1, None),
     ]
+    data = export.export(built, tmp_path / "published", tmp_path / "data.json")
+    assert data["years"] == {
+        "columns": ["year", "province_code", "feature", "objects", "road_metres"],
+        "rows": [
+            [2026, "VN-HN", "building", 1, None],
+            [2026, "VN-HN", "place", 1, None],
+            [2026, "VN-HN", "road", 1, 2076],
+            [2026, None, "other", 1, None],
+        ],
+    }

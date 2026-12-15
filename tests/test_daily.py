@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from maphist import build, daily, export, geofabrik, pipeline, store
+from maphist import build, daily, export, geofabrik, pipeline, store, years
 
 NEWEST = (5000, datetime(2026, 12, 14, 21, 21, tzinfo=UTC))
 
@@ -30,6 +30,7 @@ def calls(monkeypatch, tmp_path):
     monkeypatch.setattr(pipeline, "update", stand_in("update", 0))
     monkeypatch.setattr(pipeline, "check", stand_in("check", {"differences": 0}))
     monkeypatch.setattr(build, "build", stand_in("build"))
+    monkeypatch.setattr(years, "count_missing", stand_in("years", []))
     monkeypatch.setattr(export, "export", stand_in("export"))
     return done
 
@@ -41,7 +42,8 @@ def names(calls):
 def test_with_no_history_it_starts_from_the_first_copy_and_does_everything(calls):
     assert daily.run() == 0
     assert calls[0] == ("start", date(2026, 10, 1))
-    assert names(calls) == ["start", "update", "check", "build", "export"]
+    assert names(calls) == ["start", "update", "check", "build", "years", "export"]
+    assert calls[-2] == ("years", daily.YEARS_BUDGET)
 
 
 def test_a_history_too_far_behind_is_started_again(calls, monkeypatch):
@@ -72,7 +74,7 @@ def test_a_history_that_differs_from_the_copy_turns_the_run_red(calls, monkeypat
     pipeline.HISTORY.touch()
     monkeypatch.setattr(pipeline, "check", lambda day: {"differences": 3})
     assert daily.run() == 1
-    assert names(calls) == ["update", "build", "export"]
+    assert names(calls) == ["update", "build", "years", "export"]
 
 
 def test_the_page_is_built_without_geofabrik_but_not_without_its_tests(calls, monkeypatch):
@@ -87,7 +89,19 @@ def test_the_page_is_built_without_geofabrik_but_not_without_its_tests(calls, mo
     monkeypatch.setattr(pipeline, "update", down)
     monkeypatch.setattr(build, "build", failing)
     assert daily.run() == 1
+    # Counting a copy of 1 January needs the provinces the build makes.
     assert names(calls) == ["check"]
+
+
+def test_the_page_is_built_even_if_a_copy_of_1_january_cannot_be_counted(calls, monkeypatch):
+    pipeline.HISTORY.touch()
+
+    def slow(budget):
+        raise RuntimeError("the download stopped at 120 of 303 MB; running again goes on")
+
+    monkeypatch.setattr(years, "count_missing", slow)
+    assert daily.run() == 1
+    assert names(calls) == ["update", "check", "build", "export"]
 
 
 def test_the_first_copy_is_the_oldest_one_its_change_files_follow(monkeypatch):

@@ -4,6 +4,8 @@ The daily job keeps the history in GitHub's cache, which can be lost. The histor
 from a newer full copy and no longer has the days before it. So every count the page shows is also kept in
 data/published/change_day.csv, on the `data` branch: a new export replaces the change files the history
 covers and keeps the older ones as they were.
+
+The counts of the full copies of 1 January are made by `years` and only read here.
 """
 
 import json
@@ -14,6 +16,7 @@ import duckdb
 
 from maphist.build import models_of
 from maphist.pipeline import CHECK_COLUMNS
+from maphist.years import COLUMNS as YEAR_COLUMNS
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site" / "data.json"
@@ -74,6 +77,17 @@ def export(history: Path, published: Path, target: Path = SITE) -> dict:
         if checks.exists()
         else "select " + ", ".join(f"null as {c}" for c in CHECK_COLUMNS) + " limit 0"
     )
+    years = published / "years.csv"
+    year_types = ", ".join(f"'{k}': '{v}'" for k, v in YEAR_COLUMNS.items())
+    # Every copy is of 1 January, so the page needs only the year.
+    year_rows = (
+        f"""select year(copy_day) as year, province_code, feature, objects, road_metres
+        from read_csv('{years.as_posix()}', header = true, columns = {{{year_types}}})
+        order by year, province_code nulls last, feature"""
+        if years.exists()
+        else "select null::integer as year, null as province_code, null as feature, null as objects, "
+        "null as road_metres limit 0"
+    )
     data = {
         "built_at": f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ}",
         "history": {
@@ -85,6 +99,7 @@ def export(history: Path, published: Path, target: Path = SITE) -> dict:
         # One change file a day, so the page needs only the day.
         "change_day": table(con, "select day, province_code, feature, what, objects from merged"),
         "checks": table(con, check_rows),
+        "years": table(con, year_rows),
     }
     con.close()
     target.parent.mkdir(parents=True, exist_ok=True)

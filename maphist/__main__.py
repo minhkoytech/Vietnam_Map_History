@@ -7,7 +7,7 @@
     python -m maphist years              count each full copy of 1 January since 2014 not counted yet
     python -m maphist export             write the page's numbers into site/data.json
     python -m maphist daily              all of it, as the daily job runs it: update, check once a week,
-                                         build, export; starts the history if there is none
+                                         build, years, export; starts the history if there is none
 
 Change files are kept under data/raw/changes once read, because Geofabrik drops them after about four
 months, and with them the history can be built again from its first full copy.
