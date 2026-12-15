@@ -1,9 +1,12 @@
 """The dbt models against an invented map: one province, a road, a building, a shop, one day of changes."""
 
+import csv
+import json
+
 import duckdb
 import pytest
 
-from maphist import build, changes, store
+from maphist import build, changes, export, store
 from tests.maps import T1, T2, write_change, write_copy
 
 # Copy 10. The province is a square from 105.7 to 105.9 east and 20.9 to 21.1 north.
@@ -139,3 +142,75 @@ def test_the_daily_counts_leave_out_shapes(built):
         ("2026-02-01", "Hà Nội", "road", "changed", 1),
         ("2026-02-01", None, "place", "added", 1),
     ]
+
+
+def published_rows(folder) -> list[dict]:
+    with open(folder / "change_day.csv", encoding="utf-8") as rows:
+        return list(csv.DictReader(rows))
+
+
+def test_the_page_gets_every_count(built, tmp_path):
+    data = export.export(built, tmp_path / "published", tmp_path / "data.json")
+    assert data["history"] == {
+        "first_sequence": 10,
+        "last_sequence": 11,
+        "data_until": "2026-02-01T00:00:00Z",
+    }
+    assert data["provinces"] == {"columns": ["code", "name"], "rows": [["VN-HN", "Hà Nội"]]}
+    assert data["change_day"]["columns"] == ["day", "province_code", "feature", "what", "objects"]
+    assert ["2026-02-01", "VN-HN", "building", "reshaped", 1] in data["change_day"]["rows"]
+    assert ["2026-02-01", "outside", "place", "added", 1] in data["change_day"]["rows"]
+    assert len(data["change_day"]["rows"]) == 6
+    assert json.loads((tmp_path / "data.json").read_text(encoding="utf-8")) == data
+    assert len(published_rows(tmp_path / "published")) == 6
+
+
+def test_counts_from_before_the_start_are_kept_and_the_rest_replaced(built, tmp_path):
+    # As if the history had been lost and started again from copy 10: file 9 is no longer in it, and the
+    # count for file 11 was made by an older version of the models.
+    published = tmp_path / "published"
+    published.mkdir()
+    (published / "change_day.csv").write_text(
+        "day,sequence,province_code,feature,what,objects\n"
+        "2026-01-31,9,VN-HN,road,added,7\n"
+        "2026-01-31,9,,other,changed,2\n"
+        "2026-02-01,11,VN-HN,road,changed,99\n",
+        encoding="utf-8",
+    )
+    export.export(built, published, tmp_path / "data.json")
+    rows = published_rows(published)
+    assert rows[:2] == [
+        {
+            "day": "2026-01-31",
+            "sequence": "9",
+            "province_code": "VN-HN",
+            "feature": "road",
+            "what": "added",
+            "objects": "7",
+        },
+        {
+            "day": "2026-01-31",
+            "sequence": "9",
+            "province_code": "",
+            "feature": "other",
+            "what": "changed",
+            "objects": "2",
+        },
+    ]
+    eleven = [r for r in rows if r["sequence"] == "11"]
+    assert len(eleven) == 6
+    assert {"feature": "road", "what": "changed", "objects": "1"}.items() <= next(
+        r for r in eleven if r["feature"] == "road"
+    ).items()
+
+
+def test_the_checks_go_to_the_page(built, tmp_path):
+    published = tmp_path / "published"
+    published.mkdir()
+    (published / "checks.csv").write_text(
+        "checked_at,copy_day,sequence,nodes,ways,relations,differences,seconds\n"
+        "2026-02-02T00:00:00Z,2026-02-01,11,16,3,1,0,1\n",
+        encoding="utf-8",
+    )
+    data = export.export(built, published, tmp_path / "data.json")
+    assert data["checks"]["rows"] == [["2026-02-02T00:00:00Z", "2026-02-01", 11, 16, 3, 1, 0, 1]]
