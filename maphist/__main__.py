@@ -4,6 +4,7 @@
     python -m maphist update             put in every change file published since, in order
     python -m maphist check 2026-11-01   compare the history with the full copy of that day
     python -m maphist build              build the dbt models on the history and run their tests
+    python -m maphist years              count each full copy of 1 January since 2014 not counted yet
     python -m maphist export             write the page's numbers into site/data.json
     python -m maphist daily              all of it, as the daily job runs it: update, check once a week,
                                          build, export; starts the history if there is none
@@ -17,7 +18,7 @@ import logging
 import sys
 from datetime import date
 
-from maphist import build, daily, export, pipeline
+from maphist import build, daily, export, pipeline, years
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -29,6 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("update").add_argument("--until", type=int)
     commands.add_parser("check").add_argument("day", type=date.fromisoformat)
     commands.add_parser("build")
+    commands.add_parser("years")
     commands.add_parser("export")
     commands.add_parser("daily")
     args = parser.parse_args(argv)
@@ -41,6 +43,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if pipeline.check(args.day)["differences"] else 0
     elif args.command == "build":
         build.build(pipeline.HISTORY)
+    elif args.command == "years":
+        years.count_missing()
     elif args.command == "export":
         export.export(pipeline.HISTORY, pipeline.PUBLISHED)
     else:

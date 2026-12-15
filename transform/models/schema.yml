@@ -52,3 +52,20 @@ models:
 
   - name: mart_change_day
     description: Objects changed per day, province, kind of feature and kind of change.
+
+  - name: copy_count
+    description: Objects of each kind in each province, and road length, in one full copy of the map.
+    data_tests:
+      - unique_rows: {arguments: {columns: [province_code, feature]}}
+    columns:
+      - name: feature
+        data_tests:
+          - accepted_values: {arguments: {values: [place, building, road, land_water, other]}}
+      - name: road_metres
+        data_tests:
+          - expression_is_true: {arguments: {expression: "(road_metres is not null) = (feature = 'road')"}}
+      - name: province_code
+        data_tests:
+          - relationships:
+              arguments: {to: ref('province'), field: code}
+              config: {where: "province_code <> 'outside'"}

@@ -15,10 +15,10 @@ def models_of(history: Path) -> Path:
     return history.parent / "models.duckdb"
 
 
-def build(history: Path, variables: str | None = None) -> None:
+def build(history: Path, variables: str | None = None, select: str | None = None) -> None:
     """Build every dbt model and run every dbt test on `history`. Raises if one of them fails.
 
-    `variables` overrides dbt variables, as YAML, for the tests' small invented map.
+    `variables` overrides dbt variables, as YAML. `select` builds only those models and their tests.
     """
     transform = ROOT / "transform"
     dbt = Path(sys.executable).with_name("dbt")
@@ -28,7 +28,7 @@ def build(history: Path, variables: str | None = None) -> None:
         "DBT_TARGET_PATH": (history.resolve().parent / "dbt").as_posix(),
         "DBT_LOG_PATH": (history.resolve().parent / "dbt" / "logs").as_posix(),
     }
-    extra = ["--vars", variables] if variables else []
+    extra = (["--vars", variables] if variables else []) + (["--select", select] if select else [])
     subprocess.run(
         [dbt, "build", "--project-dir", transform, "--profiles-dir", transform, *extra],
         env=os.environ | settings,

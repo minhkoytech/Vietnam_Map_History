@@ -2,11 +2,12 @@
 
 import csv
 import json
+from datetime import date
 
 import duckdb
 import pytest
 
-from maphist import build, changes, export, store
+from maphist import build, changes, export, pipeline, store, years
 from tests.maps import T1, T2, write_change, write_copy
 
 # Copy 10. The province is a square from 105.7 to 105.9 east and 20.9 to 21.1 north.
@@ -214,3 +215,21 @@ def test_the_checks_go_to_the_page(built, tmp_path):
     )
     data = export.export(built, published, tmp_path / "data.json")
     assert data["checks"]["rows"] == [["2026-02-02T00:00:00Z", "2026-02-01", 11, 16, 3, 1, 0, 1]]
+
+
+def test_a_full_copy_is_counted_by_province_and_kind(built, tmp_path, monkeypatch):
+    copy = write_copy(tmp_path / "vietnam-260101.osm.pbf", 10, COPY_10)
+    monkeypatch.setattr(pipeline, "HISTORY", built)
+    monkeypatch.setattr(pipeline, "YEARS", tmp_path / "published" / "years.csv")
+    monkeypatch.setattr(pipeline, "snapshot", lambda day: copy)
+    # The road runs 0.02 degrees east along 21 degrees north: twice 1,038 metres. The province's outline
+    # has no tags and is left out; the boundary relation has no place.
+    assert years.count(date(2026, 1, 1)) == {"objects": 4, "road_metres": 2076}
+    assert query(
+        built, "select province_code, feature, objects, road_metres from copy_count order by all"
+    ) == [
+        ("VN-HN", "building", 1, None),
+        ("VN-HN", "place", 1, None),
+        ("VN-HN", "road", 1, 2076),
+        (None, "other", 1, None),
+    ]

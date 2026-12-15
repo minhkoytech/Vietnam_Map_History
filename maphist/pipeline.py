@@ -3,10 +3,12 @@
 data/history.duckdb        the history; the daily job keeps it in GitHub's cache
 data/raw/changes           every change file read, kept because Geofabrik drops them after four months
 data/raw/snapshots         full copies, downloaded for a start or a check
-data/published             what the page has shown so far, kept even if the history is started again
+data/published             what the page has shown so far, kept even if the history is started again,
+                           and the counts of each full copy of 1 January
 """
 
 import csv
+import logging
 import os
 import time
 from datetime import UTC, date, datetime
@@ -15,6 +17,7 @@ from pathlib import Path
 from maphist import changes, geofabrik, store
 from maphist.web import StatusError, get
 
+log = logging.getLogger("maphist")
 DATA = Path(os.environ.get("MAPHIST_DATA", "data"))
 HISTORY = DATA / "history.duckdb"
 SCRATCH = DATA / "copy.tmp.duckdb"
@@ -22,11 +25,21 @@ SNAPSHOTS = DATA / "raw" / "snapshots"
 CHANGES = DATA / "raw" / "changes"
 PUBLISHED = DATA / "published"
 CHECKS = PUBLISHED / "checks.csv"
+YEARS = PUBLISHED / "years.csv"
 CHECK_COLUMNS = ["checked_at", "copy_day", "sequence", "nodes", "ways", "relations", "differences", "seconds"]
 
 
 def snapshot(day: date) -> Path:
     return geofabrik.download(geofabrik.snapshot_url(day), SNAPSHOTS / f"vietnam-{day:%y%m%d}.osm.pbf")
+
+
+def drop_copy(day: date) -> None:
+    """A full copy is up to 340 MB and is not needed again once read."""
+    try:
+        (SNAPSHOTS / f"vietnam-{day:%y%m%d}.osm.pbf").unlink(missing_ok=True)
+    except PermissionError:
+        # Windows keeps a file that is still open, here after osmium failed to read it. Linux does not.
+        log.warning("could not delete the copy of %s yet", day)
 
 
 def keep(url: str, path: Path) -> Path:

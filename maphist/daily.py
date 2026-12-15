@@ -34,17 +34,8 @@ def bring_up_to_date() -> None:
     try:
         pipeline.start(day)
     finally:
-        drop_copy(day)
+        pipeline.drop_copy(day)
     pipeline.update()
-
-
-def drop_copy(day) -> None:
-    """A full copy is over 300 MB and is not needed again once read."""
-    try:
-        (pipeline.SNAPSHOTS / f"vietnam-{day:%y%m%d}.osm.pbf").unlink(missing_ok=True)
-    except PermissionError:
-        # Windows keeps a file that is still open, here after osmium failed to read it. Linux does not.
-        log.warning("could not delete the copy of %s yet", day)
 
 
 def check_if_due() -> None:
@@ -56,7 +47,7 @@ def check_if_due() -> None:
     try:
         row = pipeline.check(day)
     finally:
-        drop_copy(day)
+        pipeline.drop_copy(day)
     if row["differences"]:
         raise RuntimeError(f"the history differs from the copy of {day} in {row['differences']} objects")
 
