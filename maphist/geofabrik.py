@@ -89,7 +89,8 @@ def download(url: str, path: Path, chunk: int = 1 << 20) -> Path:
     """Save `url` to `path`, going on from where an earlier attempt stopped.
 
     A full copy is over 300 MB and Geofabrik can be slow, so a broken download is kept as `.part` and
-    resumed with a Range request. The file only gets its real name once it is complete.
+    resumed with a Range request. The file only gets its real name once it has every byte the server
+    said it would send: a connection that drops can look like the end of the file.
     """
     if path.exists():
         return path
@@ -100,12 +101,22 @@ def download(url: str, path: Path, chunk: int = 1 << 20) -> Path:
     if done:
         request.add_header("Range", f"bytes={done}-")
     with urllib.request.urlopen(request, timeout=120) as response:
-        mode = "ab" if done and response.status == 206 else "wb"
-        expected = response.headers.get("Content-Length")
-        with open(part, mode) as out:
+        resumed = bool(done) and response.status == 206
+        total = _total_size(response.headers, resumed)
+        with open(part, "ab" if resumed else "wb") as out:
             while block := response.read(chunk):
                 out.write(block)
-    if expected is not None and mode == "wb" and part.stat().st_size != int(expected):
-        raise RuntimeError(f"{url}: got {part.stat().st_size} bytes, expected {expected}")
+    size = part.stat().st_size
+    if total is not None and size != total:
+        raise RuntimeError(f"{url}: the download stopped at {size} of {total} bytes; running again goes on")
     os.replace(part, path)
     return path
+
+
+def _total_size(headers, resumed: bool) -> int | None:
+    """The size of the whole file: on a resumed download the end of `Content-Range: bytes 10-99/100`."""
+    if resumed:
+        total = (headers.get("Content-Range") or "").rpartition("/")[2]
+        return int(total) if total.isdigit() else None
+    length = headers.get("Content-Length")
+    return int(length) if length is not None else None
