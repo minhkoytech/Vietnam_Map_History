@@ -44,6 +44,23 @@
     <p class="note">Ngày 22 đến 24/11/2026 là đợt vẽ lại lớp phủ đất ở Phú Thọ, Tuyên Quang và Thái Nguyên: 7.589 vùng cây, 7.036 vùng ruộng và 4.192 khu dân cư được vẽ mới, 1.897 vùng rừng cũ bị xóa. Kèm theo đó, 389.000 điểm không có thẻ bị xóa và 402.000 điểm mới được vẽ; 72% số điểm bị xóa có lần sửa cuối trong năm 2026. Điểm không có thẻ không được đếm ở đây.</p>
   </section>
 
+  <section id="years">
+    <h2 id="year-title">Bản đồ lớn lên thế nào</h2>
+    <p id="year-text"></p>
+    <div id="year-tiles" class="tiles"></div>
+    <figure id="year-chart"></figure>
+    <div id="year-table"></div>
+
+    <h3>Mỗi tỉnh đã có bao nhiêu phần bản đồ hôm nay</h3>
+    <p id="when-text"></p>
+    <div class="controls">
+      <div id="when-features" class="choices" role="group" aria-label="Loại"></div>
+    </div>
+    <figure id="when-chart"></figure>
+    <div id="when-table"></div>
+    <p class="note">Mỗi năm là bản đầy đủ của Geofabrik ngày 1/1, đếm theo ranh giới 34 tỉnh hiện nay cho mọi năm. Một đối tượng thuộc tỉnh chứa nó, một con đường thuộc tỉnh chứa điểm giữa của nó, và chiều dài của nó tính trọn cho tỉnh đó. Đường gồm cả ngõ, đường mòn và đường đi bộ. Quan hệ và những gì nằm bên kia biên giới không được đếm.</p>
+  </section>
+
   <section>
     <h2 id="reshape-title">Đường đổi hình mà không ai sửa đường</h2>
     <p>Một con đường trong OpenStreetMap không lưu hình của nó, chỉ lưu danh sách các điểm nó đi qua. Khi ai đó kéo một điểm sang chỗ khác, con đường đổi hình theo, nhưng file thay đổi chỉ ghi lại điểm đó. Trang này tìm lại những con đường như vậy.</p>
@@ -62,6 +79,7 @@
     <h2>Nguồn và cách làm</h2>
     <ul>
       <li>Dữ liệu bản đồ: © những người đóng góp <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, giấy phép ODbL, qua bản trích Việt Nam của <a href="https://download.geofabrik.de/asia/vietnam.html">Geofabrik</a>. Bản trích này không gồm quần đảo Hoàng Sa, nên trang không có số ở đó.</li>
+      <li>Bản đồ qua từng năm: bản đầy đủ ngày 1/1 mỗi năm từ 2014 mà Geofabrik còn giữ. Mỗi bản chỉ cần đếm một lần; bản của năm mới được đếm khi Geofabrik đưa lên, ngày 2/1.</li>
       <li>Mỗi ngày là một file thay đổi của Geofabrik, tính đến khoảng 4 giờ sáng hôm sau theo giờ Việt Nam. Một đối tượng sửa nhiều lần trong ngày được đếm một lần.</li>
       <li>Tỉnh của một thay đổi lấy từ chính ranh giới 34 tỉnh trong OpenStreetMap; một con đường thuộc tỉnh chứa điểm giữa của nó. Quan hệ (tuyến xe buýt, ranh giới...) không gắn với một chỗ nên không thuộc tỉnh nào. Điểm không có thẻ, chỉ để tạo hình cho đường, không được đếm.</li>
       <li>Đường viền tỉnh trên bản đồ: <a href="https://www.geoboundaries.org">geoBoundaries</a>, CC BY 4.0, 63 tỉnh cũ gộp thành 34 và làm gọn; Hoàng Sa và Trường Sa vẽ thành điểm.</li>

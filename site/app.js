@@ -108,6 +108,13 @@ function choices(id, options, pick) {
   return (chosen) => buttons.forEach(([value, button]) => button.setAttribute("aria-pressed", value === chosen));
 }
 
+// A rectangle with round top corners, the end where the bar stops.
+function topRound(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h);
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+const niceStep = (v) => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= v); };
+
 const byFeature = (rows) => FEATURES.map(([key]) => sum(rows.filter((row) => row.feature === key)));
 const featureLines = (rows) => FEATURES.map(([key, name], i) => `${name} ${whole.format(byFeature(rows)[i])}`).join("\n");
 const whatLines = (rows) => WHAT.map(([key, name]) => `${capital(name)} ${whole.format(sum(rows.filter((row) => row.what === key)))}`).join("\n");
@@ -218,12 +225,6 @@ $("period").textContent = `Số liệu từ ${date(firstDay)} đến ${date(last
     ...[...outline.provinces].sort((a, b) => a.name.localeCompare(b.name, "vi")).map((p) => el("option", { value: p.code }, p.name)));
   const roundRough = (v) => (v >= 1000 ? Math.round(v / 100) * 100 : Math.round(v / 10) * 10);
   const median = (values) => { const s = [...values].sort((a, b) => a - b); return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
-  // A rectangle with round top corners, the end where the bar stops.
-  const topRound = (x, y, w, h, r) => {
-    r = Math.min(r, w / 2, h);
-    return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
-  };
-  const niceStep = (v) => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= v); };
 
   let place = "", series = [];
   const redraw = responsive($("day-chart"), (W) => {
@@ -284,6 +285,132 @@ $("period").textContent = `Số liệu từ ${date(firstDay)} đến ${date(last
   $("day-chart").after(el("div", { id: "day-table" }));
   select.addEventListener("change", show);
   show();
+}
+
+// ---------- how the map grew, from the full copies of 1 January ----------
+
+{
+  const rows = rowsOf(raw.years ?? { columns: [], rows: [] }).filter((row) => NAME[row.province_code]);
+  if (!rows.length) $("years").hidden = true;
+  else {
+    const years = [...new Set(rows.map((row) => row.year))].sort((a, b) => a - b);
+    const first = years[0], last = years.at(-1);
+    const perYear = Map.groupBy(rows, (row) => row.year);
+    const km = (list) => Math.round(list.reduce((total, row) => total + (row.road_metres ?? 0), 0) / 1000);
+    const of = (year, feature) => (perYear.get(year) ?? []).filter((row) => !feature || row.feature === feature);
+    const fold = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
+    const times = (now, then) => (then ? `gấp ${fold.format(now / then)} lần` : "");
+    const series = years.map((year) => ({ year, rows: of(year) })).map((d) => ({ ...d, total: sum(d.rows), parts: byFeature(d.rows), km: km(d.rows) }));
+    const [start, end] = [series[0], series.at(-1)];
+
+    $("year-title").textContent = years.length > 1
+      ? `Từ 1/1/${first} đến 1/1/${last}, số đối tượng trên bản đồ tăng ${times(end.total, start.total)}`
+      : `Bản đồ ngày 1/1/${first}`;
+    if (years.length > 1) {
+      const grew = series.slice(1).map((d, i) => ({ year: series[i].year, added: d.total - series[i].total, parts: d.parts.map((n, k) => n - series[i].parts[k]) }));
+      const most = grew.reduce((a, b) => (b.added > a.added ? b : a));
+      const top = most.parts.indexOf(Math.max(...most.parts));
+      $("year-text").textContent = `Năm ${most.year} bản đồ thêm nhiều nhất: ${whole.format(most.added)} đối tượng, ${percent(most.parts[top], most.added)} trong đó là ${IN_TEXT[FEATURES[top][0]]}. Số trên đây là số còn lại vào ngày 1/1, sau khi trừ những gì đã bị xóa.`;
+    }
+    const tile = (value, text) => el("div", { class: "tile" }, el("b", {}, value), el("span", {}, text));
+    const since = (now, then) => (years.length > 1 ? `, ${times(now, then)} 1/1/${first}` : "");
+    $("year-tiles").replaceChildren(
+      tile(whole.format(end.km), `km đường ngày 1/1/${last}${since(end.km, start.km)}`),
+      ...["road", "building", "place"].map((key) => {
+        const k = FEATURES.findIndex(([f]) => f === key);
+        return tile(whole.format(end.parts[k]), `${IN_TEXT[key]}${since(end.parts[k], start.parts[k])}`);
+      }));
+
+    responsive($("year-chart"), (W) => {
+      const H = W < 600 ? 220 : 280, L = 64, R = 8, T = 22, B = 28;
+      const step = niceStep(end.total / 4), high = Math.ceil(Math.max(...series.map((d) => d.total)) / step) * step;
+      const slot = (W - L - R) / series.length, bar = Math.min(48, slot * 0.62);
+      const y = (v) => T + ((high - v) / high) * (H - T - B);
+      const chart = svg(W, H, "Số đối tượng trên bản đồ ngày 1/1 mỗi năm, theo loại");
+      for (let v = 0; v <= high; v += step) {
+        chart.append(el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: v ? "var(--line)" : "var(--ink-2)" }));
+        chart.append(el("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, whole.format(v)));
+      }
+      series.forEach((d, i) => {
+        const x = L + i * slot + (slot - bar) / 2;
+        const top = d.parts.findLastIndex((n) => n > 0);
+        let base = 0;
+        d.parts.forEach((n, k) => {
+          if (!n) return;
+          const y0 = y(base), y1 = y(base + n);
+          if (k === top) chart.append(el("path", { d: topRound(x, y1, bar, y0 - y1, 4), fill: FEATURES[k][2] }));
+          else chart.append(el("rect", { x, y: y1 + 1, width: bar, height: Math.max(0, y0 - y1 - 1), fill: FEATURES[k][2] }));
+          base += n;
+        });
+        if (slot >= 34 || i % 2 === (series.length - 1) % 2)
+          chart.append(el("text", { x: L + i * slot + slot / 2, y: H - 8, "text-anchor": "middle" }, String(d.year)));
+        if (i === 0 || i === series.length - 1)
+          chart.append(el("text", { x: L + i * slot + slot / 2, y: y(d.total) - 6, "text-anchor": "middle", class: "strong" }, whole.format(d.total)));
+        chart.append(el("rect", {
+          x: L + i * slot, y: T, width: slot, height: H - T - B, fill: "transparent",
+          "data-tip": `1/1/${d.year}\n${whole.format(d.total)} đối tượng\n${featureLines(d.rows)}\n${whole.format(d.km)} km đường`,
+        }));
+      });
+      return [legend(FEATURES.map(([, name, color]) => [color, name])), chart];
+    });
+    replaceTable("year-table", ["Ngày", "Tổng", ...FEATURES.map(([, name]) => name), "Km đường"],
+      [...series].reverse().map((d) => [`1/1/${d.year}`, whole.format(d.total), ...d.parts.map((n) => whole.format(n)), whole.format(d.km)]));
+
+    // Each province against itself: what part of its map on the last 1 January was already there.
+    const STEPS = [0.2, 0.4, 0.6, 0.8];
+    const KEY = ["dưới 20%", "20 đến 40%", "40 đến 60%", "60 đến 80%", "từ 80%"];
+    let feature = "all";
+    const grid = () => {
+      const chosen = rows.filter((row) => feature === "all" || row.feature === feature);
+      const per = Map.groupBy(chosen, (row) => row.province_code);
+      return outline.provinces.map(({ code }) => {
+        const byYear = Map.groupBy(per.get(code) ?? [], (row) => row.year);
+        const values = years.map((year) => sum(byYear.get(year) ?? []));
+        const now = values.at(-1);
+        const half = years.find((year, i) => now && values[i] >= now / 2);
+        return { code, values, now, half };
+      }).sort((a, b) => (a.half ?? 9999) - (b.half ?? 9999) || (b.now && b.values[0] / b.now) - (a.now && a.values[0] / a.now));
+    };
+    const markFeature = choices("when-features", [["all", "Tất cả"], ...FEATURES.map(([key, name]) => [key, name])], (f) => { feature = f; show(); });
+    let provinces = [];
+    const redraw = responsive($("when-chart"), (W) => {
+      const L = W < 480 ? 84 : 110, R = 4, T = 20, row = 18;
+      const cell = (W - L - R) / years.length, H = T + provinces.length * row;
+      const chart = svg(W, H, "Phần bản đồ ngày 1/1 mới nhất đã có vào ngày 1/1 mỗi năm, theo tỉnh");
+      years.forEach((year, i) => {
+        if (cell >= 30 || i % 2 === (years.length - 1) % 2)
+          chart.append(el("text", { x: L + i * cell + cell / 2, y: T - 6, "text-anchor": "middle" }, cell >= 30 ? String(year) : `'${String(year).slice(2)}`));
+      });
+      const what = feature === "all" ? "đối tượng" : IN_TEXT[feature];
+      provinces.forEach((p, r) => {
+        const y = T + r * row;
+        chart.append(el("text", { x: L - 8, y: y + row / 2 + 4, "text-anchor": "end" }, NAME[p.code]));
+        p.values.forEach((v, i) => {
+          const share = p.now ? v / p.now : 0;
+          const fill = p.now ? `var(--q${STEPS.filter((top) => share >= top).length + 1})` : "var(--line)";
+          chart.append(el("rect", {
+            x: L + i * cell + 1, y: y + 1, width: Math.max(1, cell - 2), height: row - 2, rx: 2, fill,
+            "data-tip": `${NAME[p.code]}, 1/1/${years[i]}\n${whole.format(v)} ${what}\n${percent(v, p.now)} số của 1/1/${last}`,
+          }));
+        });
+      });
+      return [legend(KEY.map((text, i) => [`var(--q${i + 1})`, text])), chart];
+    });
+    const show = () => {
+      markFeature(feature);
+      provinces = grid();
+      const what = feature === "all" ? "đối tượng" : IN_TEXT[feature];
+      const known = provinces.filter((p) => p.half !== undefined);
+      if (years.length > 1 && known.length) {
+        const [early, late] = [known[0], known.at(-1)];
+        $("when-text").textContent = `Mỗi ô là số ${what} của tỉnh vào ngày 1/1 năm đó, so với ngày 1/1/${last}. Tỉnh xếp theo năm có được một nửa số ${what} hiện nay: ${NAME[early.code]} có từ 1/1/${early.half}, ${NAME[late.code]} đến 1/1/${late.half} mới có.`;
+      } else $("when-text").textContent = "";
+      redraw();
+      replaceTable("when-table", ["Tỉnh thành", ...years.map(String)],
+        provinces.map((p) => [NAME[p.code], ...p.values.map((v) => whole.format(v))]));
+    };
+    show();
+  }
 }
 
 // ---------- ways reshaped by their nodes ----------
