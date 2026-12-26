@@ -1,0 +1,3 @@
+# original OSM minutely replication sequence number 7340294
+timestamp=2026-10-22T20\:21\:33Z
+sequenceNumber=4947
